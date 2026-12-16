@@ -1,0 +1,670 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>העוזרת</title>
+<style>
+  :root { --bg:#0b1220; --fg:#f5f7fb; --blue:#1d5fd1; --red:#d62839; --amber:#e09f1f; --green:#1e9e5a; --muted:#8c97ad; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Hebrew", Arial, sans-serif; }
+  body { display:flex; flex-direction:column; min-height:100dvh; padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom); }
+  #main { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:20px; }
+  #status { font-size:1.6rem; font-weight:700; text-align:center; min-height:2.6em; line-height:1.3; white-space:pre-line; max-width:94vw; }
+  #rec { width:min(72vw,46vh); height:min(72vw,46vh); border-radius:50%; border:0; color:#fff;
+    background:var(--blue); font-size:2rem; font-weight:800; line-height:1.3; padding:16px; cursor:pointer;
+    box-shadow:0 0 0 10px rgba(255,255,255,.08); transition:background .2s; white-space:pre-line; }
+  #rec.listening { background:var(--red); animation:pulse 1.2s infinite; }
+  #rec.sending { background:var(--amber); }
+  #rec.ok { background:var(--green); }
+  #rec.err { background:#7b1d26; }
+  @keyframes pulse { 0%{box-shadow:0 0 0 10px rgba(214,40,57,.45)} 70%{box-shadow:0 0 0 38px rgba(214,40,57,0)} 100%{box-shadow:0 0 0 10px rgba(214,40,57,0)} }
+  #transcript { font-size:1.25rem; text-align:center; max-width:92vw; min-height:2.4em; color:#cfd7e6; overflow-wrap:anywhere; }
+  #acts { display:flex; gap:12px; }
+  #typeBtn, #camBtn { background:none; border:1px solid #2a3550; color:var(--fg); border-radius:12px; padding:12px 26px; font-size:1.2rem; font-weight:600; }
+  #typePanel { display:none; flex-direction:column; gap:10px; width:min(92vw,520px); }
+  #typeText { width:100%; padding:12px; font-size:1.2rem; border-radius:10px; border:1px solid #2a3550; background:#121b30; color:var(--fg); font-family:inherit; resize:vertical; }
+  #typePanel .row, #photoPanel .row { display:flex; gap:10px; }
+  #typePanel button, #photoPanel .row button { flex:1; padding:14px; font-size:1.1rem; border:0; border-radius:10px; background:var(--blue); color:#fff; font-weight:700; }
+  #typePanel .sec, #photoPanel .sec { background:#33405f !important; }
+  #photoPanel { display:none; flex-direction:column; gap:12px; width:min(92vw,520px); }
+  #preview { width:100%; max-height:36vh; object-fit:contain; border-radius:12px; background:#000; }
+  #chips { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { flex:1 1 auto; padding:12px 10px; font-size:1.05rem; font-weight:700; border-radius:10px; border:1px solid #2a3550; background:#121b30; color:var(--fg); }
+  .chip.sel { background:var(--blue); border-color:var(--blue); }
+  #photoNote { width:100%; padding:12px; font-size:1.1rem; border-radius:10px; border:1px solid #2a3550; background:#121b30; color:var(--fg); font-family:inherit; }
+  #photoMsg { min-height:1.3em; color:var(--amber); text-align:center; }
+  #main.photo #rec, #main.photo #status, #main.photo #transcript, #main.photo #acts { display:none; }
+  #queue { font-size:1.1rem; color:var(--amber); min-height:1.4em; text-align:center; }
+  footer { display:flex; justify-content:space-between; align-items:center; padding:10px 0 14px; color:var(--muted); font-size:.85rem; gap:12px; }
+  #gear { background:none; border:1px solid #2a3550; color:var(--muted); border-radius:10px; padding:8px 12px; font-size:.9rem; }
+  #cfg { display:none; flex:1; flex-direction:column; justify-content:center; gap:14px; max-width:520px; width:100%; margin:0 auto; }
+  #cfg label { font-size:1rem; color:#cfd7e6; }
+  #cfg input { width:100%; padding:14px; font-size:1rem; border-radius:10px; border:1px solid #2a3550; background:#121b30; color:var(--fg); direction:ltr; text-align:left; }
+  #cfg button { padding:14px; font-size:1.1rem; border:0; border-radius:10px; background:var(--blue); color:#fff; font-weight:700; }
+  #cfg .sec { background:#33405f; }
+  #cfgMsg { min-height:1.4em; color:var(--amber); }
+</style>
+</head>
+<body>
+  <div id="main">
+    <div id="status">מוכן</div>
+    <button id="rec" type="button">לחץ והקלט</button>
+    <div id="acts">
+      <button id="typeBtn" type="button">הקלדה</button>
+      <button id="camBtn" type="button">📷 צלם</button>
+    </div>
+    <input id="cam" type="file" accept="image/*" capture="environment" hidden>
+    <div id="typePanel">
+      <textarea id="typeText" rows="4" dir="auto" placeholder="כתוב כאן את ההערה (בלי פרטי לקוחות)"></textarea>
+      <div class="row"><button id="typeSend" type="button">שלח</button><button id="typeCancel" type="button" class="sec">ביטול</button></div>
+    </div>
+    <div id="photoPanel">
+      <img id="preview" alt="">
+      <div id="chips">
+        <button type="button" class="chip" data-t="receipt">חשבונית</button>
+        <button type="button" class="chip" data-t="lead">ליד</button>
+        <button type="button" class="chip" data-t="card">כרטיס ביקור</button>
+        <button type="button" class="chip sel" data-t="">לא בטוח</button>
+      </div>
+      <input id="photoNote" type="text" dir="auto" maxlength="200" placeholder="הערה (לא חובה)" autocomplete="off">
+      <div id="photoMsg"></div>
+      <div class="row"><button id="photoSend" type="button">שלח</button><button id="photoCancel" type="button" class="sec">ביטול</button></div>
+    </div>
+    <div id="transcript" dir="auto"></div>
+    <div id="queue"></div>
+  </div>
+
+  <div id="cfg">
+    <h2>הגדרה חד-פעמית</h2>
+    <label for="url">כתובת ה-Web App של Apps Script</label>
+    <input id="url" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off">
+    <label for="key">מפתח סודי</label>
+    <input id="key" type="password" autocomplete="off">
+    <div id="cfgMsg"></div>
+    <button id="save" type="button">שמור</button>
+    <button id="cancel" type="button" class="sec">חזרה</button>
+  </div>
+
+  <footer>
+    <span>להפעלה רק בעמידה או על ידי נוסע</span>
+    <button id="gear" type="button">הגדרות</button>
+  </footer>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var btn = $('rec'), statusEl = $('status'), textEl = $('transcript'), queueEl = $('queue');
+  var LS = { url: 'as_url', key: 'as_key', queue: 'as_queue' };
+  var MAX_SIDE = 2000, JPEG_Q = 0.82, MAX_SEND_BYTES = 6 * 1024 * 1024;
+
+  var MSG = {
+    ok: 'ההערה נקלטה ונשמרה',
+    understood: 'הבנתי',
+    fail: 'השליחה נכשלה, ההערה נשמרה בטלפון',
+    nohear: 'לא שמעתי, נסה שוב',
+    nomic: 'אין הרשאה למיקרופון',
+    nosr: 'הדפדפן לא תומך בתמלול קולי',
+    noconf: 'האפליקציה עדיין לא הוגדרה',
+    badkey: 'המפתח או הכתובת שגויים, בדוק בהגדרות',
+    photoOk: 'התמונה נשלחה.\nהדיווח יגיע בטלגרם בתוך דקה בערך',
+    photoOffline: 'אין קליטה.\nהתמונה נשמרה ותישלח לבד',
+    photoBad: 'התמונה לא נקלטה בשרת, היא נשמרה בטלפון',
+    photoBig: 'התמונה גדולה מדי ולא נשלחה'
+  };
+
+  function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function configured() { return !!(get(LS.url) && get(LS.key)); }
+
+  /* ---------- audio / speech ---------- */
+  var ac = null;
+  function beep(freq, dur, delay) {
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === 'suspended') ac.resume();
+      var o = ac.createOscillator(), g = ac.createGain();
+      o.frequency.value = freq; g.gain.value = 0.2;
+      o.connect(g); g.connect(ac.destination);
+      var t = ac.currentTime + (delay || 0);
+      o.start(t); o.stop(t + dur);
+    } catch (e) {}
+  }
+  function speak(msg) {
+    return new Promise(function (resolve) {
+      var done = false;
+      function fin() { if (!done) { done = true; resolve(); } }
+      try {
+        if (!('speechSynthesis' in window)) { fin(); return; }
+        speechSynthesis.cancel();
+        var u = new SpeechSynthesisUtterance(msg);
+        u.lang = 'he-IL'; u.rate = 1;
+        u.onend = fin; u.onerror = fin;
+        setTimeout(fin, 7000);
+        speechSynthesis.speak(u);
+      } catch (e) { fin(); }
+    });
+  }
+
+  /* ---------- UI state ---------- */
+  var state = 'idle', resetTimer = null;
+  function setUI(s, label, status, cls) {
+    state = s;
+    btn.className = cls || '';
+    btn.textContent = label;
+    statusEl.textContent = status || '';
+  }
+  function idle(status) {
+    setUI('idle', 'לחץ והקלט', status || 'מוכן', '');
+  }
+  function flash(cls, label, status, ms) {
+    clearTimeout(resetTimer);
+    setUI('busy', label, status, cls);
+    resetTimer = setTimeout(function () { idle(); }, ms || 4000);
+  }
+
+  function uuid() {
+    try { if (crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
+    return 'id-' + Date.now() + '-' + Math.random().toString(16).slice(2);
+  }
+
+  /* ---------- text queue (localStorage) ---------- */
+  function getQueue() { try { return JSON.parse(get(LS.queue) || '[]'); } catch (e) { return []; } }
+  function setQueue(q) { set(LS.queue, JSON.stringify(q)); renderQueue(); }
+
+  function renderQueue() {
+    var nt = getQueue().length;
+    allPhotos().then(function (ph) {
+      var parts = [];
+      if (nt) parts.push('הערות: ' + nt);
+      if (ph.length) parts.push('תמונות: ' + ph.length);
+      queueEl.textContent = parts.length ? ('ממתינות לשליחה: ' + parts.join(', ') + ' (לחץ כאן לניסיון חוזר)') : '';
+    });
+  }
+  queueEl.addEventListener('click', function () { flush(); flushPhotos(); });
+
+  /* ---------- network ---------- */
+  function postJson(payload, timeoutMs) {
+    var ctrl = new AbortController();
+    var t = setTimeout(function () { ctrl.abort(); }, timeoutMs || 40000);
+    return fetch(get(LS.url), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload),
+      signal: ctrl.signal,
+      redirect: 'follow'
+    }).then(function (r) { return r.json(); })
+      .then(function (j) { clearTimeout(t); return j; })
+      .catch(function () { clearTimeout(t); return { ok: false, error: 'network' }; });
+  }
+
+  function post(n) {
+    return postJson({ key: get(LS.key), id: n.id, text: n.text, ts: n.ts, lat: n.lat, lng: n.lng, acc: n.acc }, 40000);
+  }
+
+  var flushing = false;
+  // returns the result of the item with liveId (if given), else null
+  function flush(liveId) {
+    if (flushing) return Promise.resolve(null);
+    if (!configured()) return Promise.resolve({ ok: false, error: 'not_configured_app' });
+    flushing = true;
+    var liveResult = null;
+    function next() {
+      var q = getQueue();
+      if (!q.length) return Promise.resolve();
+      var item = q[0];
+      return post(item).then(function (res) {
+        if (item.id === liveId) liveResult = res;
+        if (res && (res.ok || res.error === 'empty')) {
+          setQueue(getQueue().filter(function (x) { return x.id !== item.id; }));
+          return next();
+        }
+        // network / unauthorized / server error: keep it and stop
+        if (item.id !== liveId && !liveResult) liveResult = res;
+      });
+    }
+    return next().then(function () { flushing = false; return liveResult; },
+                       function () { flushing = false; return liveResult; });
+  }
+
+  /* ---------- photo queue (IndexedDB, with in-memory fallback) ---------- */
+  var mem = [];
+  function idb() {
+    return new Promise(function (res, rej) {
+      try {
+        var r = indexedDB.open('assistant', 1);
+        r.onupgradeneeded = function () { r.result.createObjectStore('imgs', { keyPath: 'id' }); };
+        r.onsuccess = function () { res(r.result); };
+        r.onerror = function () { rej(r.error); };
+      } catch (e) { rej(e); }
+    });
+  }
+  function idbTx(mode, fn) {
+    return idb().then(function (db) {
+      return new Promise(function (res, rej) {
+        var tx = db.transaction('imgs', mode), out = fn(tx.objectStore('imgs'));
+        tx.oncomplete = function () { res(out && out.result); db.close(); };
+        tx.onerror = tx.onabort = function () { rej(tx.error); db.close(); };
+      });
+    });
+  }
+  function putPhoto(item) { return idbTx('readwrite', function (st) { return st.put(item); }).catch(function () { mem.push(item); }); }
+  function allPhotos() {
+    return idbTx('readonly', function (st) { return st.getAll(); })
+      .catch(function () { return []; })
+      .then(function (a) { return (a || []).concat(mem).sort(function (x, y) { return x.ts - y.ts; }); });
+  }
+  function delPhoto(id) {
+    mem = mem.filter(function (x) { return x.id !== id; });
+    return idbTx('readwrite', function (st) { return st.delete(id); }).catch(function () {});
+  }
+
+  function toBase64(blob) {
+    return new Promise(function (res, rej) {
+      var fr = new FileReader();
+      fr.onload = function () { var s = String(fr.result); res(s.substring(s.indexOf(',') + 1)); };
+      fr.onerror = function () { rej(fr.error); };
+      fr.readAsDataURL(blob);
+    });
+  }
+
+  function postPhoto(item) {
+    return toBase64(item.blob).then(function (b64) {
+      return postJson({ action: 'image', key: get(LS.key), id: item.id, ts: item.ts, type: item.type, note: item.note,
+        mime: item.mime, data: b64, lat: item.lat, lng: item.lng }, 90000);
+    }).catch(function () { return { ok: false, error: 'local' }; });
+  }
+
+  var flushingPhotos = false;
+  // שולחת את כל התמונות שבתור. מחזירה את תוצאת התמונה liveId (אם ניתנה)
+  function flushPhotos(liveId) {
+    if (flushingPhotos) return Promise.resolve(null);
+    if (!configured()) return Promise.resolve({ ok: false, error: 'not_configured_app' });
+    flushingPhotos = true;
+    var live = null;
+    function next() {
+      return allPhotos().then(function (list) {
+        if (!list.length) return;
+        var item = list[0];
+        return postPhoto(item).then(function (res) {
+          if (item.id === liveId) live = res;
+          if (res && (res.ok || res.error === 'bad_mime' || res.error === 'too_big' || res.error === 'empty')) {
+            if (res.error === 'too_big' && item.id !== liveId) { /* נזרקת בשקט */ }
+            return delPhoto(item.id).then(next);
+          }
+          if (item.id !== liveId && !live) live = res;
+        });
+      });
+    }
+    return next().then(function () { flushingPhotos = false; renderQueue(); return live; },
+                       function () { flushingPhotos = false; renderQueue(); return live; });
+  }
+
+  /* ---------- location ---------- */
+  function getLoc() {
+    return new Promise(function (resolve) {
+      var done = false;
+      function fin(v) { if (!done) { done = true; resolve(v); } }
+      try {
+        if (!navigator.geolocation) { fin(null); return; }
+        navigator.geolocation.getCurrentPosition(
+          function (p) { fin({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }); },
+          function () { fin(null); },
+          { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }
+        );
+        setTimeout(function () { fin(null); }, 9000);
+      } catch (e) { fin(null); }
+    });
+  }
+
+  /* ---------- recording ---------- */
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var rec = null;
+
+  function startRecording() {
+    if (!configured()) {
+      flash('err', 'לא הוגדר', MSG.noconf, 5000);
+      speak(MSG.noconf); showCfg(); return;
+    }
+    if (!SR) { flash('err', 'שגיאה', MSG.nosr, 5000); speak(MSG.nosr); return; }
+
+    clearTimeout(resetTimer);
+    hideType();
+    textEl.textContent = '';
+    var startedAt = Date.now();
+    var locPromise = getLoc();
+    var finalText = '', interimText = '', errCode = '';
+
+    rec = new SR();
+    rec.lang = 'he-IL';
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+
+    rec.onresult = function (e) {
+      var f = '', i = '';
+      for (var k = 0; k < e.results.length; k++) {
+        if (e.results[k].isFinal) f += e.results[k][0].transcript + ' ';
+        else i += e.results[k][0].transcript + ' ';
+      }
+      finalText = f; interimText = i;
+      textEl.textContent = (f + i).trim();
+    };
+    rec.onerror = function (e) { errCode = e.error || 'error'; };
+    rec.onend = function () {
+      rec = null;
+      var text = (finalText + ' ' + interimText).replace(/\s+/g, ' ').trim();
+      if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
+        beep(250, 0.4); flash('err', 'אין הרשאה', MSG.nomic, 5000); speak(MSG.nomic); return;
+      }
+      if (!text) {
+        beep(250, 0.4); flash('err', 'לא נקלט', MSG.nohear, 4000); speak(MSG.nohear); return;
+      }
+      beep(660, 0.12);
+      submit(text, startedAt, locPromise);
+    };
+
+    beep(880, 0.12);
+    setUI('listening', 'מקליט… דבר עכשיו\n(לחיצה לסיום)', 'מקשיב', 'listening');
+    setTimeout(function () {
+      try { rec && rec.start(); }
+      catch (e) { rec = null; flash('err', 'שגיאה', MSG.nohear, 4000); }
+    }, 220);
+  }
+
+  function stopRecording() { try { rec && rec.stop(); } catch (e) {} }
+
+  function submit(text, ts, locPromise, silent) {
+    setUI('sending', 'שולח…', 'שולח', 'sending');
+    var locCap = new Promise(function (r) { setTimeout(function () { r(null); }, 4000); });
+    Promise.race([locPromise, locCap]).then(function (loc) {
+      var note = {
+        id: uuid(), text: text, ts: ts,
+        lat: loc ? loc.lat : null, lng: loc ? loc.lng : null, acc: loc ? loc.acc : null
+      };
+      var q = getQueue(); q.push(note); setQueue(q);   // persisted before sending
+      return flush(note.id).then(function (res) {
+        if (res && res.ok) {
+          if (!silent) { beep(880, 0.12); beep(1175, 0.18, 0.15); }
+          var line = (typeof res.speak === 'string' && res.speak.trim()) ? res.speak.trim().substring(0, 250) : '';
+          flash('ok', 'נשלח ✓', line ? (MSG.ok + '\n' + line) : MSG.ok, line ? 12000 : 4000);
+          return silent ? null : speak(line ? (MSG.ok + ', ' + MSG.understood) : MSG.ok);
+        }
+        var msg = (res && (res.error === 'unauthorized' || res.error === 'not_configured')) ? MSG.badkey : MSG.fail;
+        if (!silent) beep(250, 0.5);
+        flash('err', 'נכשל', msg, 6000);
+        return silent ? null : speak(MSG.fail);
+      });
+    });
+  }
+
+  /* ---------- typing and sharing text ---------- */
+  var typeBtn = $('typeBtn'), typePanel = $('typePanel'), typeText = $('typeText');
+  function showType(prefill) {
+    typePanel.style.display = 'flex';
+    $('acts').style.display = 'none';
+    typeText.value = prefill || '';
+    try { typeText.focus(); } catch (e) {}
+  }
+  function hideType() {
+    typePanel.style.display = 'none';
+    $('acts').style.display = '';
+    typeText.value = '';
+  }
+  typeBtn.addEventListener('click', function () {
+    if (state === 'listening' || state === 'sending') return;
+    if (!configured()) { showCfg(); return; }
+    showType('');
+  });
+  $('typeCancel').addEventListener('click', hideType);
+  $('typeSend').addEventListener('click', function () {
+    var t = typeText.value.replace(/\s+/g, ' ').trim();
+    if (!t) return;
+    if (!configured()) { showCfg(); return; }
+    hideType();
+    textEl.textContent = t;
+    submit(t, Date.now(), getLoc(), true);
+  });
+
+  // טקסט שמשותף לאפליקציה מאפליקציה אחרת (Share): נכנס לשדה ההקלדה לאישור, ולא נשלח לבד
+  function readShare() {
+    try {
+      var p = new URLSearchParams(location.search);
+      var has = p.has('title') || p.has('text') || p.has('url');
+      var parts = [];
+      ['title', 'text'].forEach(function (k) {
+        var v = (p.get(k) || '').replace(/https?:\/\/\S+/gi, '').replace(/\s+/g, ' ').trim();
+        if (v && parts.indexOf(v) < 0) parts.push(v);
+      });
+      return has ? parts.join('\n').substring(0, 2000) : null;
+    } catch (e) { return null; }
+  }
+  function sharedFilesCount() {
+    try { return parseInt(new URLSearchParams(location.search).get('sharedfiles') || '0', 10) || 0; } catch (e) { return 0; }
+  }
+  function clearUrl() { try { if (location.search) history.replaceState(null, '', location.pathname); } catch (e) {} }
+
+  // תמונות ששותפו: ה-service worker שמר אותן זמנית ב-cache
+  function readSharedFiles() {
+    if (!sharedFilesCount() || !window.caches) return Promise.resolve([]);
+    return caches.open('share-v1').then(function (c) {
+      return c.keys().then(function (keys) {
+        return Promise.all(keys.map(function (k) {
+          return c.match(k).then(function (r) { return r ? r.blob() : null; })
+            .then(function (b) { c.delete(k); return b; });
+        }));
+      });
+    }).then(function (arr) { return arr.filter(Boolean); }).catch(function () { return []; });
+  }
+
+  btn.addEventListener('click', function () {
+    try { if (ac && ac.state === 'suspended') ac.resume(); } catch (e) {}
+    if (state === 'listening') { stopRecording(); return; }
+    if (state === 'sending') return;
+    startRecording();
+  });
+
+  /* ---------- photo: camera, preview, compress, send ---------- */
+  var photoList = [];            // תמונות שממתינות לאישור במסך (ממצלמה או משיתוף)
+  var cur = null;                // {file, url, locPromise}
+  var chosenType = '';
+  var photoBusy = false;
+
+  function setChip(t) {
+    chosenType = t;
+    var chips = document.querySelectorAll('#chips .chip');
+    for (var i = 0; i < chips.length; i++) chips[i].classList.toggle('sel', chips[i].getAttribute('data-t') === t);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#chips .chip'), function (c) {
+    c.addEventListener('click', function () { setChip(c.getAttribute('data-t')); });
+  });
+
+  function openPhoto(file, note) {
+    hideType();
+    if (cur && cur.url) { try { URL.revokeObjectURL(cur.url); } catch (e) {} }
+    cur = { file: file, url: URL.createObjectURL(file), locPromise: getLoc() };
+    $('preview').src = cur.url;
+    $('photoNote').value = note || '';
+    $('photoMsg').textContent = '';
+    setChip('');
+    $('photoPanel').style.display = 'flex';
+    $('main').classList.add('photo');
+  }
+  function closePhoto() {
+    $('photoPanel').style.display = 'none';
+    $('main').classList.remove('photo');
+    if (cur && cur.url) { try { URL.revokeObjectURL(cur.url); } catch (e) {} }
+    cur = null;
+    if (photoList.length) openPhoto(photoList.shift(), '');
+  }
+
+  $('camBtn').addEventListener('click', function () {
+    if (state === 'listening' || state === 'sending') return;
+    if (!configured()) { showCfg(); return; }
+    $('cam').value = '';
+    $('cam').click();
+  });
+  $('cam').addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    if (f) openPhoto(f, '');
+  });
+  $('photoCancel').addEventListener('click', closePhoto);
+
+  function loadBitmap(file) {
+    function viaImg() {
+      return new Promise(function (res, rej) {
+        var u = URL.createObjectURL(file), im = new Image();
+        im.onload = function () { URL.revokeObjectURL(u); res(im); };
+        im.onerror = function () { URL.revokeObjectURL(u); rej(new Error('img')); };
+        im.src = u;
+      });
+    }
+    if (window.createImageBitmap) {
+      return createImageBitmap(file, { imageOrientation: 'from-image' }).catch(viaImg);
+    }
+    return viaImg();
+  }
+
+  // מכווצת ל-JPEG בצד ארוך של עד 2000 פיקסלים. אם הכיווץ נכשל, מחזירה את המקור
+  function compress(file) {
+    return loadBitmap(file).then(function (bm) {
+      var w = bm.width || bm.naturalWidth, h = bm.height || bm.naturalHeight;
+      var sc = Math.min(1, MAX_SIDE / Math.max(w, h));
+      var cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(w * sc)); cv.height = Math.max(1, Math.round(h * sc));
+      cv.getContext('2d').drawImage(bm, 0, 0, cv.width, cv.height);
+      function enc(q) { return new Promise(function (r) { cv.toBlob(function (b) { r(b); }, 'image/jpeg', q); }); }
+      return enc(JPEG_Q).then(function (b) {
+        if (b && b.size > 3 * 1024 * 1024) return enc(0.65);
+        return b;
+      });
+    }).then(function (b) { return (b && b.size) ? b : file; }).catch(function () { return file; });
+  }
+
+  function photoStatus(cls, label, status, ms) { flash(cls, label, status, ms); }
+
+  $('photoSend').addEventListener('click', function () {
+    if (photoBusy || !cur) return;
+    if (!configured()) { showCfg(); return; }
+    photoBusy = true;
+    var file = cur.file, type = chosenType, note = $('photoNote').value.replace(/\s+/g, ' ').trim().substring(0, 200);
+    var locPromise = cur.locPromise;
+    $('photoMsg').textContent = 'מכווץ ושולח…';
+    var wantLoc = (type === 'lead' || type === '');
+    var cap = new Promise(function (r) { setTimeout(function () { r(null); }, 4000); });
+    Promise.all([compress(file), wantLoc ? Promise.race([locPromise, cap]) : Promise.resolve(null)]).then(function (r) {
+      var blob = r[0], loc = r[1];
+      if (blob.size > MAX_SEND_BYTES) {
+        $('photoMsg').textContent = MSG.photoBig;
+        photoBusy = false;
+        return null;
+      }
+      var mime = /^image\/(jpeg|png|webp|heic|heif)$/.test(blob.type) ? blob.type : 'image/jpeg';
+      var item = { id: uuid(), ts: Date.now(), type: type, note: note, mime: mime, blob: blob,
+        lat: loc ? loc.lat : null, lng: loc ? loc.lng : null };
+      return putPhoto(item).then(function () {
+        closePhoto();
+        photoBusy = false;
+        setUI('sending', 'שולח…', 'שולח תמונה', 'sending');
+        return flushPhotos(item.id).then(function (res) {
+          if (res && res.ok) {
+            beep(880, 0.12); beep(1175, 0.18, 0.15);
+            photoStatus('ok', 'נשלח ✓', MSG.photoOk, 6000);
+          } else if (res && (res.error === 'unauthorized' || res.error === 'not_configured')) {
+            beep(250, 0.5); photoStatus('err', 'נכשל', MSG.badkey, 6000);
+          } else if (res && res.error === 'too_big') {
+            beep(250, 0.5); photoStatus('err', 'נכשל', MSG.photoBig, 6000);
+          } else if (res && res.error && res.error !== 'network' && res.error !== 'local' && res.error !== 'busy') {
+            beep(250, 0.5); photoStatus('err', 'נכשל', MSG.photoBad, 6000);
+          } else {
+            photoStatus('err', 'נשמר', MSG.photoOffline, 6000);
+          }
+          renderQueue();
+        });
+      });
+    }).catch(function () {
+      photoBusy = false;
+      $('photoMsg').textContent = 'שגיאה בעיבוד התמונה';
+    });
+  });
+
+  /* ---------- config screen ---------- */
+  function showCfg() {
+    $('main').style.display = 'none';
+    $('cfg').style.display = 'flex';
+    $('url').value = get(LS.url) || '';
+    $('key').value = '';
+    $('key').placeholder = get(LS.key) ? '(שמור, השאר ריק כדי לא לשנות)' : '';
+    $('cfgMsg').textContent = '';
+  }
+  function hideCfg() {
+    $('cfg').style.display = 'none';
+    $('main').style.display = 'flex';
+  }
+  $('gear').addEventListener('click', showCfg);
+  $('cancel').addEventListener('click', hideCfg);
+  $('save').addEventListener('click', function () {
+    var u = $('url').value.trim(), k = $('key').value.trim();
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/[^\s]+\/exec$/.test(u)) {
+      $('cfgMsg').textContent = 'הכתובת צריכה להתחיל ב-https://script.google.com/macros/s/ ולהסתיים ב-/exec';
+      return;
+    }
+    if (!k && !get(LS.key)) { $('cfgMsg').textContent = 'חסר מפתח סודי'; return; }
+    set(LS.url, u);
+    if (k) set(LS.key, k);
+    hideCfg(); idle(); flush(); flushPhotos();
+  });
+
+  /* ---------- lifecycle ---------- */
+  var wakeLock = null;
+  function keepAwake() {
+    try { if ('wakeLock' in navigator && !wakeLock) {
+      navigator.wakeLock.request('screen').then(function (l) {
+        wakeLock = l; l.addEventListener('release', function () { wakeLock = null; });
+      }).catch(function () {});
+    } } catch (e) {}
+  }
+  function syncAll() { flush(); flushPhotos(); }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') { keepAwake(); syncAll(); }
+  });
+  window.addEventListener('online', syncAll);
+
+  renderQueue();
+  keepAwake();
+
+  var sharedText = readShare();
+  var nFiles = sharedFilesCount();
+  if (!configured()) {
+    showCfg();   // ההגדרה קודמת. שיתוף שהגיע לפני הגדרה לא נשמר: משתפים שוב אחרי השמירה
+    clearUrl();
+  } else {
+    syncAll();
+    if (nFiles) {
+      readSharedFiles().then(function (files) {
+        clearUrl();
+        if (files.length) {
+          var note = (sharedText || '').replace(/\s+/g, ' ').trim().substring(0, 200);
+          openPhoto(files[0], note);
+          photoList = files.slice(1);
+        } else if (sharedText !== null) showType(sharedText);
+      });
+    } else {
+      clearUrl();
+      if (sharedText !== null) showType(sharedText);
+    }
+  }
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  }
+})();
+</script>
+</body>
+</html>
